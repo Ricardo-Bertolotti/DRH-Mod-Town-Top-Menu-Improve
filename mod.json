@@ -1,10 +1,11 @@
 {
   "id": "town_top_menu_improve",
   "name": "Town Top Menu Improve",
-  "description": "What the mod does, in one line.",
-  "version": "0.1.0",
-  "author": "Ricardo-Bertolotti",
-  "api": "1.0",
+  "description": "Wider town top bar: big centered coins and gems, short numbers, a daily button and keys to switch town screens.",
+  "version": "1.0.0",
+  "author": "RB7",
+  "api": "1.6",
   "entry": "Main",
-  "uses": []
+  "uses": ["extends"],
+  "drh": "19"
 }
