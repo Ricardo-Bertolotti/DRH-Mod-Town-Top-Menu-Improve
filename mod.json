@@ -1,0 +1,10 @@
+{
+  "id": "town_top_menu_improve",
+  "name": "Town Top Menu Improve",
+  "description": "What the mod does, in one line.",
+  "version": "0.1.0",
+  "author": "Ricardo-Bertolotti",
+  "api": "1.0",
+  "entry": "Main",
+  "uses": []
+}
