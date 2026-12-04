@@ -13,6 +13,16 @@ Makes the town's top bar (the wooden scroll with the title, coins and gems) wide
 Display and shortcuts only: no reward, price or server exchange changes. The bar changes only while it is on screen, the numbers update only when your coins or gems change, and everything is given back when you leave town or turn the mod off.
 <!-- /drh:show -->
 
+## Changelog
+
+### 1.0.1
+
+- Fixed a thin gap that could split the top bar and the coin and gem boxes on screens where the game is scaled.
+
+### 1.0.0
+
+- First release: wider top bar, big centered coins and gems (Full or Short), a daily button and screen keys.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).

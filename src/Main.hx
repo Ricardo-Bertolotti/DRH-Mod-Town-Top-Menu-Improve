@@ -272,20 +272,23 @@ class Main extends Mod {
 	 * Makes a shape of the game's art (the scroll, a coin or gem box) `extra` wider without bending its
 	 * ends: it is split at `cut` (its own x), the right part moves by `extra` and a thin slice of its plain
 	 * middle is stretched between them, all moved by `dx`. Copies of its drawing are shown; it is hidden.
+	 *
+	 * The two ends reach a strip past the cut, under the stretched slice: on screens where the game is
+	 * scaled, the pieces' edges round to different pixels, and without that overlap a thin gap shows.
 	 */
 	function stretchShape(shape:Shape, cut:Float, extra:Float, dx:Float):Void {
 		var parent = shape.parent;
 		var b = shape.getBounds(shape);
 		var top = b.y - PAD;
 		var height = b.height + PAD * 2;
-		var left = piece(shape, new Rectangle(b.x - PAD, top, cut - (b.x - PAD), height), shape.scaleX);
+		var left = piece(shape, new Rectangle(b.x - PAD, top, cut + STRIP - (b.x - PAD), height), shape.scaleX);
 		left.x = shape.x + (b.x - PAD) * shape.scaleX + dx;
 		var middle = piece(shape, new Rectangle(cut - STRIP, top, STRIP * 2, height), extra / (STRIP * 2));
 		middle.x = shape.x + cut * shape.scaleX + dx;
-		var right = piece(shape, new Rectangle(cut, top, b.right + PAD - cut, height), shape.scaleX);
-		right.x = middle.x + extra;
+		var right = piece(shape, new Rectangle(cut - STRIP, top, b.right + PAD - (cut - STRIP), height), shape.scaleX);
+		right.x = middle.x + extra - STRIP * shape.scaleX;
 		var index = parent.getChildIndex(shape);
-		// Each is added below the one before, so the stretched slice ends up on top, hiding any seam.
+		// Each is added below the one before, so the stretched slice ends up on top, over the ends' overlap.
 		for (p in [middle, left, right]) {
 			p.scaleY = shape.scaleY;
 			p.y = shape.y + top * shape.scaleY;
