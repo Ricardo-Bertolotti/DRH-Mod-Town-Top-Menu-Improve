@@ -7,6 +7,8 @@ import facade.DBFacade;
 import mods.api.Context;
 import mods.api.Mod;
 import mods.api.settings.Choice;
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
 import openfl.display.MovieClip;
@@ -14,15 +16,17 @@ import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.events.Event;
 import openfl.events.MouseEvent;
+import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 import openfl.text.TextField;
 import openfl.text.TextFormatAlign;
+import stateMachine.mainStateMachine.TownState;
 import uI.dailyRewards.UIDailyRewards;
 
 /**
  * Widens the town's top bar (the wooden scroll with the title, coins and gems), so big amounts keep
- * their full size, writes coins and gems in full (2.345.789) or short (23.6k), centered, adds a
- * daily reward button next to the coins, and lets the move keys switch town screens (ScreenKeys).
+ * their full size, writes coins and gems in full (2,345,789) or short (23.6k) with the separator set,
+ * centered, and adds a daily reward button next to the coins.
  *
  * The scroll and the coin and gem boxes are the game's own vector art: each is split in the middle, the
  * halves move apart and a thin slice of its plain middle is stretched between them, so the rounded ends
@@ -95,7 +99,7 @@ class Main extends Mod {
 
 	var gems:Choice;
 
-	var keys:ScreenKeys;
+	var separator:Choice;
 
 	var barLayer:Null<DisplayObjectContainer>;
 
@@ -123,6 +127,9 @@ class Main extends Mod {
 
 	/** What the mod added to the bar (shape copies, daily button). */
 	var added:Array<DisplayObject> = [];
+
+	/** The stretched middles' small pictures, freed with the bar. */
+	var pictures:Array<BitmapData> = [];
 
 	var daily:Null<Sprite>;
 
@@ -162,15 +169,21 @@ class Main extends Mod {
 		onBarGoneListener = function(_) giveBack();
 		onCheckListener = onCheck;
 		var forms = [{value: "full", label: "Full"}, {value: "short", label: "Short"}];
-		coins = ctx.settings.choice("coins", "Coins", "Full: 2.345.789. Short: 2.34m, 4.29b.", forms, "full");
-		gems = ctx.settings.choice("gems", "Gems", "Full: 27.965. Short: 27.9k.", forms, "full");
+		coins = ctx.settings.choice("coins", "Coins", "Full: every digit. Short: 3 digits + k, m or b.", forms, "full");
+		gems = ctx.settings.choice("gems", "Gems", "Full: every digit. Short: 3 digits + k, m or b.", forms, "full");
+		var marks = [
+			{value: "comma", label: "Comma"},
+			{value: "dot", label: "Dot"},
+			{value: "space", label: "Space"}
+		];
+		separator = ctx.settings.choice("separator", "Separator", "Comma 467,566 · Dot 467.566 · Space 467 566.", marks, "comma");
 		coins.onChange(function(_) numbersChanged());
 		gems.onChange(function(_) numbersChanged());
-		keys = new ScreenKeys(ctx);
+		separator.onChange(function(_) numbersChanged());
 	}
 
 	function numbersChanged():Void {
-		ctx.log("coins " + coins.value + ", gems " + gems.value);
+		ctx.log("coins " + coins.value + ", gems " + gems.value + ", separator " + separator.value);
 		refresh();
 	}
 
@@ -186,7 +199,6 @@ class Main extends Mod {
 	}
 
 	override public function dispose():Void {
-		keys.dispose();
 		giveBack();
 		if (barLayer != null)
 			barLayer.removeEventListener(Event.ADDED, onBarAddedListener);
@@ -264,7 +276,6 @@ class Main extends Mod {
 		if (screens != null)
 			screens.addEventListener(Event.ADDED, onScreenAddedListener);
 		checkSoon();
-		keys.start(root.stage);
 		ctx.log("widened the town top bar");
 	}
 
@@ -283,7 +294,7 @@ class Main extends Mod {
 		var height = b.height + PAD * 2;
 		var left = piece(shape, new Rectangle(b.x - PAD, top, cut + STRIP - (b.x - PAD), height), shape.scaleX);
 		left.x = shape.x + (b.x - PAD) * shape.scaleX + dx;
-		var middle = piece(shape, new Rectangle(cut - STRIP, top, STRIP * 2, height), extra / (STRIP * 2));
+		var middle = slice(shape, new Rectangle(cut - STRIP, top, STRIP * 2, height), extra);
 		middle.x = shape.x + cut * shape.scaleX + dx;
 		var right = piece(shape, new Rectangle(cut - STRIP, top, b.right + PAD - (cut - STRIP), height), shape.scaleX);
 		right.x = middle.x + extra - STRIP * shape.scaleX;
@@ -297,6 +308,29 @@ class Main extends Mod {
 		}
 		shape.visible = false;
 		hidden.push(shape);
+	}
+
+	/**
+	 * The stretched middle: its thin slice drawn once into a small picture, as sharp as the shape shows
+	 * on screen, stretched sideways to `extra`. A copy of the whole drawing stretched that far would be
+	 * drawn wider than graphics cards allow (over 32,767 pixels for the scroll) and show a gap.
+	 */
+	function slice(shape:Shape, area:Rectangle, extra:Float):Sprite {
+		var m = shape.transform.concatenatedMatrix;
+		var scale = Math.max(1, Math.sqrt(m.c * m.c + m.d * m.d));
+		var picture = new BitmapData(Math.ceil(area.width * scale), Math.ceil(area.height * scale), true, 0);
+		picture.draw(shape, new Matrix(scale, 0, 0, scale, -area.x * scale, -area.y * scale), null, null, null, true);
+		pictures.push(picture);
+		var image = new Bitmap(picture);
+		image.smoothing = true;
+		image.scaleX = area.width / picture.width;
+		image.scaleY = area.height / picture.height;
+		var holder = new Sprite();
+		holder.addChild(image);
+		holder.scaleX = extra / area.width;
+		holder.mouseEnabled = false;
+		holder.mouseChildren = false;
+		return holder;
 	}
 
 	/** A copy of a shape's drawing showing only `area`, at `stretch` sideways. */
@@ -344,8 +378,9 @@ class Main extends Mod {
 	function refresh():Void {
 		if (bar == null || game == null || game.dbAccountInfo == null)
 			return;
-		write(coinField, number(unsigned(game.dbAccountInfo.basicCurrency), coins.value), TextFormatAlign.CENTER);
-		write(gemField, number(unsigned(game.dbAccountInfo.premiumCurrency), gems.value), TextFormatAlign.CENTER);
+		var mark = separator.value;
+		write(coinField, number(unsigned(game.dbAccountInfo.basicCurrency), coins.value, mark), TextFormatAlign.CENTER);
+		write(gemField, number(unsigned(game.dbAccountInfo.premiumCurrency), gems.value, mark), TextFormatAlign.CENTER);
 	}
 
 	/** Sets the text at the art's size, then lets the game shrink it if it still does not fit. */
@@ -363,12 +398,18 @@ class Main extends Mod {
 		return value < 0 ? value + 4294967296.0 : value;
 	}
 
-	/** The amount in the form set: "full" or "short". */
-	static function number(value:Float, form:String):String {
-		return form == "short" ? short(value) : group(value, ".");
+	/**
+	 * The amount in the form set ("full" or "short") with the separator set: "comma" groups with commas
+	 * and writes decimals with a dot (467,566, 28.4k), "dot" the other way round (467.566, 28,4k),
+	 * "space" uses spaces for both (467 566, 28 4k, 943 k).
+	 */
+	static function number(value:Float, form:String, separator:String):String {
+		if (form == "short")
+			return short(value, separator == "comma" ? "." : (separator == "space" ? " " : ","));
+		return group(value, separator == "dot" ? "." : (separator == "space" ? " " : ","));
 	}
 
-	/** 2345789 -> "2.345.789". */
+	/** 2345789 -> "2,345,789" with "," as the mark. */
 	static function group(value:Float, mark:String):String {
 		var n = Math.ffloor(value);
 		if (n < 1000)
@@ -386,10 +427,10 @@ class Main extends Mod {
 		return text;
 	}
 
-	/** Three digits at most, cut and never rounded up: 23600 -> "23.6k", 2345789 -> "2.34m". */
-	static function short(value:Float):String {
+	/** Three digits at most, cut and never rounded up: 23600 -> "23.6k", 2345789 -> "2.34m" (with "." as decimal). */
+	static function short(value:Float, decimal:String):String {
 		if (value < 1000)
-			return group(value, ".");
+			return group(value, "");
 		var unit = 1000.0;
 		var letter = "k";
 		if (value >= 1000000000) {
@@ -401,14 +442,18 @@ class Main extends Mod {
 		}
 		var whole = Math.ffloor(value / unit);
 		var decimals = whole >= 100 ? 0 : (whole >= 10 ? 1 : 2);
-		if (decimals == 0)
-			return Std.int(whole) + letter;
-		var step = decimals == 1 ? 10.0 : 100.0;
-		var cut = Std.int(Math.ffloor(value / (unit / step)) - whole * step);
-		var fraction = decimals == 2 && cut < 10 ? "0" + cut : Std.string(cut);
-		while (fraction.length > 0 && fraction.charAt(fraction.length - 1) == "0")
-			fraction = fraction.substr(0, fraction.length - 1);
-		return Std.int(whole) + (fraction.length > 0 ? "." + fraction : "") + letter;
+		var fraction = "";
+		if (decimals > 0) {
+			var step = decimals == 1 ? 10.0 : 100.0;
+			var cut = Std.int(Math.ffloor(value / (unit / step)) - whole * step);
+			fraction = decimals == 2 && cut < 10 ? "0" + cut : Std.string(cut);
+			while (fraction.length > 0 && fraction.charAt(fraction.length - 1) == "0")
+				fraction = fraction.substr(0, fraction.length - 1);
+		}
+		// A space mark shows even with no decimals: 943 k, 28 4k.
+		if (fraction.length > 0 || decimal == " ")
+			return Std.int(whole) + decimal + fraction + letter;
+		return Std.int(whole) + letter;
 	}
 
 	/** A town screen opened: the game sets its title right after, so fit it on the next frame. */
@@ -431,8 +476,10 @@ class Main extends Mod {
 		checkPending = false;
 		if (title == null)
 			return;
-		var screens = game == null ? null : ScreenKeys.townScreens(game);
-		if (screens != null && screens.currentStateName == "SkillsTownSubState" && title.text != COLISEUM_TITLE) {
+		var town = game == null ? null : Std.downcast(game.mainStateMachine.currentState, TownState);
+		var screens = town == null ? null : town.townStateMachine;
+		if (screens != null && screens.currentState != null && screens.currentStateName == "SkillsTownSubState"
+			&& title.text != COLISEUM_TITLE) {
 			titleBefore = title.text;
 			title.text = COLISEUM_TITLE;
 		}
@@ -535,7 +582,6 @@ class Main extends Mod {
 			return;
 		var root = bar;
 		bar = null;
-		keys.stop();
 		root.removeEventListener(Event.REMOVED_FROM_STAGE, onBarGoneListener);
 		root.removeEventListener(Event.ENTER_FRAME, onCheckListener);
 		checkPending = false;
@@ -556,6 +602,9 @@ class Main extends Mod {
 			if (p.parent != null)
 				p.parent.removeChild(p);
 		added = [];
+		for (picture in pictures)
+			picture.dispose();
+		pictures = [];
 		for (m in moved)
 			m.piece.x = m.x;
 		moved = [];

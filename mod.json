@@ -1,8 +1,8 @@
 {
   "id": "town_top_menu_improve",
   "name": "Town Top Menu Improve",
-  "description": "Wider town top bar: big centered coins and gems, short numbers, a daily button and keys to switch town screens.",
-  "version": "1.0.1",
+  "description": "Wider town top bar: big centered coins and gems, short numbers, your choice of separator and a daily button.",
+  "version": "2.0.0",
   "author": "RB7",
   "api": "1.6",
   "entry": "Main",
