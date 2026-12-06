@@ -1,11 +1,11 @@
 {
   "id": "town_top_menu_improve",
   "name": "Town Top Menu Improve",
-  "description": "Wider town top bar: big centered coins and gems, short numbers, your choice of separator and a daily button.",
-  "version": "2.0.0",
+  "description": "Wider town top bar: big centered coins and gems, short numbers, your choice of marks and a daily button.",
+  "version": "2.1.0",
   "author": "RB7",
-  "api": "1.6",
+  "api": "1.7",
   "entry": "Main",
   "uses": ["extends"],
-  "drh": "19"
+  "drh": "20"
 }

@@ -25,7 +25,7 @@ import uI.dailyRewards.UIDailyRewards;
 
 /**
  * Widens the town's top bar (the wooden scroll with the title, coins and gems), so big amounts keep
- * their full size, writes coins and gems in full (2,345,789) or short (23.6k) with the separator set,
+ * their full size, writes coins and gems in full (2,345,789) or short (23.6k) with the marks set,
  * centered, and adds a daily reward button next to the coins.
  *
  * The scroll and the coin and gem boxes are the game's own vector art: each is split in the middle, the
@@ -100,6 +100,10 @@ class Main extends Mod {
 	var gems:Choice;
 
 	var separator:Choice;
+
+	var decimal:Choice;
+
+	var unitSpace:Choice;
 
 	var barLayer:Null<DisplayObjectContainer>;
 
@@ -176,14 +180,30 @@ class Main extends Mod {
 			{value: "dot", label: "Dot"},
 			{value: "space", label: "Space"}
 		];
-		separator = ctx.settings.choice("separator", "Separator", "Comma 467,566 · Dot 467.566 · Space 467 566.", marks, "comma");
+		// "separator" was this setting's id before Decimal came: kept, so saved choices stay.
+		separator = ctx.settings.choice("separator", "Thousands", "Full form: 2,456,789 · 2.456.789 · 2 456 789", marks, "comma");
+		var decimals = [
+			{value: "dot", label: "Dot"},
+			{value: "comma", label: "Comma"},
+			{value: "space", label: "Space"}
+		];
+		decimal = ctx.settings.choice("decimal", "Decimal", "Short form: 45.6k · 45,6k · 45 6k", decimals, "dot");
+		var gaps = [
+			{value: "off", label: "Off"},
+			{value: "round", label: "Round"},
+			{value: "decimals", label: "Decimals"},
+			{value: "both", label: "Both"}
+		];
+		unitSpace = ctx.settings.choice("unitspace", "Unit space", "Space before k/m/b: Round 100 k · Decimals 10,5 k", gaps, "off");
 		coins.onChange(function(_) numbersChanged());
 		gems.onChange(function(_) numbersChanged());
 		separator.onChange(function(_) numbersChanged());
+		decimal.onChange(function(_) numbersChanged());
+		unitSpace.onChange(function(_) numbersChanged());
 	}
 
 	function numbersChanged():Void {
-		ctx.log("coins " + coins.value + ", gems " + gems.value + ", separator " + separator.value);
+		ctx.log("coins " + coins.value + ", gems " + gems.value + ", thousands " + separator.value + ", decimal " + decimal.value + ", unit space " + unitSpace.value);
 		refresh();
 	}
 
@@ -378,9 +398,10 @@ class Main extends Mod {
 	function refresh():Void {
 		if (bar == null || game == null || game.dbAccountInfo == null)
 			return;
-		var mark = separator.value;
-		write(coinField, number(unsigned(game.dbAccountInfo.basicCurrency), coins.value, mark), TextFormatAlign.CENTER);
-		write(gemField, number(unsigned(game.dbAccountInfo.premiumCurrency), gems.value, mark), TextFormatAlign.CENTER);
+		var thousands = mark(separator.value);
+		var point = mark(decimal.value);
+		write(coinField, number(unsigned(game.dbAccountInfo.basicCurrency), coins.value, thousands, point, unitSpace.value), TextFormatAlign.CENTER);
+		write(gemField, number(unsigned(game.dbAccountInfo.premiumCurrency), gems.value, thousands, point, unitSpace.value), TextFormatAlign.CENTER);
 	}
 
 	/** Sets the text at the art's size, then lets the game shrink it if it still does not fit. */
@@ -398,15 +419,18 @@ class Main extends Mod {
 		return value < 0 ? value + 4294967296.0 : value;
 	}
 
+	/** A setting's mark: "comma" ",", "dot" ".", "space" " ". */
+	static function mark(value:String):String {
+		return value == "dot" ? "." : (value == "space" ? " " : ",");
+	}
+
 	/**
-	 * The amount in the form set ("full" or "short") with the separator set: "comma" groups with commas
-	 * and writes decimals with a dot (467,566, 28.4k), "dot" the other way round (467.566, 28,4k),
-	 * "space" uses spaces for both (467 566, 28 4k, 943 k).
+	 * The amount in the form set: "full" groups thousands with the Thousands mark (467 566), "short"
+	 * writes decimals with the Decimal mark (28.4k, 28,4k, 28 4k) and a space before the letter as Unit space
+	 * says: "round" for numbers with no decimals (100 k), "decimals" for the others (10,5 k), "both", "off".
 	 */
-	static function number(value:Float, form:String, separator:String):String {
-		if (form == "short")
-			return short(value, separator == "comma" ? "." : (separator == "space" ? " " : ","));
-		return group(value, separator == "dot" ? "." : (separator == "space" ? " " : ","));
+	static function number(value:Float, form:String, thousands:String, point:String, gap:String):String {
+		return form == "short" ? short(value, point, gap) : group(value, thousands);
 	}
 
 	/** 2345789 -> "2,345,789" with "," as the mark. */
@@ -428,7 +452,7 @@ class Main extends Mod {
 	}
 
 	/** Three digits at most, cut and never rounded up: 23600 -> "23.6k", 2345789 -> "2.34m" (with "." as decimal). */
-	static function short(value:Float, decimal:String):String {
+	static function short(value:Float, decimal:String, gap:String):String {
 		if (value < 1000)
 			return group(value, "");
 		var unit = 1000.0;
@@ -450,10 +474,8 @@ class Main extends Mod {
 			while (fraction.length > 0 && fraction.charAt(fraction.length - 1) == "0")
 				fraction = fraction.substr(0, fraction.length - 1);
 		}
-		// A space mark shows even with no decimals: 943 k, 28 4k.
-		if (fraction.length > 0 || decimal == " ")
-			return Std.int(whole) + decimal + fraction + letter;
-		return Std.int(whole) + letter;
+		var spaced = gap == "both" || gap == (fraction.length > 0 ? "decimals" : "round");
+		return Std.int(whole) + (fraction.length > 0 ? decimal + fraction : "") + (spaced ? " " : "") + letter;
 	}
 
 	/** A town screen opened: the game sets its title right after, so fit it on the next frame. */
